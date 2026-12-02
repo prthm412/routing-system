@@ -17,10 +17,10 @@ class Settings(BaseSettings):
     fleet_size: int = 5
     fleet_seed: int = 42
 
-    # Synthetic delivery requests. Placeholders until tuned by watching the cars.
+    # Synthetic delivery requests. Tuned by watching a real run (see ADR 0004).
     generator_seed: int = 42
-    generator_min_interval_s: float = 20.0
-    generator_max_interval_s: float = 60.0
+    generator_min_interval_s: float = 90.0
+    generator_max_interval_s: float = 180.0
 
     # Simulation. The speed is a simulation assumption, not observed traffic.
     simulation_enabled: bool = False

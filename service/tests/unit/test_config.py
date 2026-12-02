@@ -63,7 +63,7 @@ def test_fleet_defaults(env):
 
 def test_generator_defaults(env):
     s = Settings()
-    assert (s.generator_seed, s.generator_min_interval_s, s.generator_max_interval_s) == (42, 20.0, 60.0)
+    assert (s.generator_seed, s.generator_min_interval_s, s.generator_max_interval_s) == (42, 90.0, 180.0)
 
 def test_simulation_defaults(env):
     s = Settings()
