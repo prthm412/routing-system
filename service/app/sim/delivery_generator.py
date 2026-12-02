@@ -9,6 +9,8 @@ from app.core.assignment import create_delivery
 from app.core.engine_bridge import City
 from app.core.errors import DomainError
 from app.schemas.geo import Point
+from app.realtime.announce import announce_delivery
+from app.realtime.publisher import EventPublisher
 
 log = logging.getLogger(__name__)
 
@@ -40,7 +42,7 @@ class RequestGenerator:
         return self._interval_rng.uniform(self._min, self._max)
 
 
-def request_delivery(session_factory: sessionmaker[Session], city: City, trip: Trip, max_snap_m: float) -> uuid.UUID | None:
+def request_delivery(session_factory: sessionmaker[Session], city: City, trip: Trip, max_snap_m: float, publisher: EventPublisher | None = None) -> uuid.UUID | None:
     """Send one generated trip through create_delivery. Returns the delivery id, or None
        if the request was skipped. Never raises, so the generator loop never dies on one request."""
     pickup, dropoff = trip
@@ -56,4 +58,5 @@ def request_delivery(session_factory: sessionmaker[Session], city: City, trip: T
         log.exception("generated request failed; skipped")
         return None
     log.info("generated delivery %s", delivery_id)
+    announce_delivery(session_factory, delivery_id, publisher)
     return delivery_id
