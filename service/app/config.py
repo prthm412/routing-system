@@ -2,6 +2,7 @@ from functools import lru_cache
 
 from pydantic_settings import BaseSettings
 from sqlalchemy.engine import URL
+from pydantic import Field
 
 class Settings(BaseSettings):
     postgres_user: str
@@ -15,6 +16,16 @@ class Settings(BaseSettings):
     max_snap_distance_m: float = 300.0
     fleet_size: int = 5
     fleet_seed: int = 42
+
+    # Synthetic delivery requests. Tuned by watching a real run (see ADR 0004).
+    generator_seed: int = 42
+    generator_min_interval_s: float = 90.0
+    generator_max_interval_s: float = 180.0
+
+    # Simulation. The speed is a simulation assumption, not observed traffic.
+    simulation_enabled: bool = False
+    vehicle_speed_mps: float = Field(default=12.0, gt=0)
+    sim_tick_s: float = Field(default=1.0, gt=0)
 
     def database_url(self, database: str | None = None) -> URL:
         # URL.create escapes special characters in password

@@ -10,6 +10,8 @@ Development - 2 : Python Bindings for the C++ Routing Engine
 
 Development - 3 : FastAPI Service, PostgreSQL/PostGIS Persistence and Vehicle Assignment
 
+Development - 4 : Fleet Simulation and Synthetic Delivery Requests
+
 ## Planned technology stack
 
 - C++: A* routing engine and spatial indexing
@@ -42,14 +44,16 @@ I will implement it incrementally with verified integration checkpoints.
  - Vehicle assignment: the nearest idle vehicle by road distance, with a route for each leg (vehicle to pickup, pickup to dropoff); two simultaneous requests can never get the same vehicle (atomic claim in one transaction, backed by a database constraint)
  - PostgreSQL + PostGIS persistence: vehicles, deliveries and routes (each route leg stored as a PostGIS line), with the schema managed by Alembic migrations
  - Demo fleet: `python -m app.db.seed` puts 5 idle vehicles on road nodes, the same ones every time
+ - Fleet simulation: vehicles move along their routes at an assumed 12.0 m/s, one step per second, and seeded random delivery requests arrive every 90 to 180 seconds; it is off unless `SIMULATION_ENABLED=true` and only one simulator can run at a time
  - Test suites: unit tests that need no database, and integration tests that build a temporary database from the migrations, including a test where simultaneous requests race for one vehicle
 
-A delivery can be requested through the REST API, assigned to the nearest idle vehicle and routed. Vehicles do not move yet and the ETA is not computed yet. The simulation, real-time updates and the dashboard are not built yet.
+A delivery can be requested through the REST API, assigned to the nearest idle vehicle and routed. With the simulation switched on, vehicles drive their routes and random customers arrive. The timing is simulated, not real traffic. The ETA is not computed yet. Real-time updates and the dashboard are not built yet.
 
 Design decisions: 
  - [docs/adr/0001-nyc-single-city-bounded-graph.md](docs/adr/0001-nyc-single-city-bounded-graph.md)
  - [docs/adr/0002-python-bridge-city-handle.md](docs/adr/0002-python-bridge-city-handle.md)
  - [docs/adr/0003-delivery-assignment-and-persistence.md](docs/adr/0003-delivery-assignment-and-persistence.md)
+ - [docs/adr/0004-fleet-simulation.md](docs/adr/0004-fleet-simulation.md)
 
 Road data: (c) OpenStreetMap contributors (ODbL).
 
@@ -135,11 +139,23 @@ curl -s http://localhost:8000/vehicles
 curl -s -X POST http://localhost:8000/deliveries -H "Content-Type: application/json" -d '{"pickup": {"lat": 40.7484, "lon": -73.9857}, "dropoff": {"lat": 40.7527, "lon": -73.9772}}'
 ```
 
-Vehicles do not move yet, so they stay busy after being assigned. To reset the dev data:
+To run with the simulation on (cars move and random customers arrive), stop the app with Ctrl+C and start it again with:
 
 ```bash
-docker compose exec db psql -U conduit -d conduit -c "TRUNCATE routes, deliveries"
-docker compose exec db psql -U conduit -d conduit -c "UPDATE vehicles SET status = 'idle'"
+SIMULATION_ENABLED=true uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000
+```
+
+You should see `simulation started: 12.0 m/s, tick 1.00 s`. The timing is simulated, not real traffic. If a second simulator is started, it logs `simulation not started: another process already runs it`. To watch the cars, from another Git Bash window:
+
+```bash
+for i in $(seq 1 12); do date +%T; docker compose exec -T db psql -U conduit -d conduit -c "SELECT left(id::text, 4) AS car, status, round(leg_progress_m::numeric) AS meters_on_leg FROM vehicles ORDER BY id"; sleep 5; done
+```
+
+Cars keep their position when the app is stopped. To reset the dev data, stop the app, then run the following. Seeding does nothing while vehicles exist, so the truncate comes first.
+
+```bash
+docker compose exec db psql -U conduit -d conduit -c "TRUNCATE routes, deliveries, vehicles"
+docker compose run --rm service python -m app.db.seed
 ```
 
 Run the service tests. Unit tests need no database; integration tests create and drop their own temporary databases (`conduit_test_*`) on the running `db` container and never touch the dev data:
