@@ -202,17 +202,8 @@ def test_idle_vehicles_are_never_touched(clean_db, place_vehicle, city):
         assert (status, progress) == ("idle", 0.0)
         assert pos == pytest.approx(_coords(city, node), abs=1e-9)
 
+
 # For redis events
-class RecordingPublisher:
-    """Stands in for EventPublisher: remembers what it was asked to send."""
-
-    def __init__(self):
-        self.events = []
-
-    def publish(self, event):
-        self.events.append(event)
-        return True
-
 
 class CheckingPublisher:
     """Looks at the database each time it is asked to publish. A change that is not
@@ -236,10 +227,10 @@ def _drive_until_idle(engine, publisher, max_ticks=100):
     pytest.fail("the car never became idle")
 
 
-def test_a_moving_car_publishes_its_position(clean_db, city, place_vehicle):
+def test_a_moving_car_publishes_its_position(clean_db, city, place_vehicle, recorder):
     vehicle = place_vehicle(0)
     _request(clean_db, city, 2, 4)
-    publisher = RecordingPublisher()
+    publisher = recorder
     assert step_fleet(create_session_factory(clean_db), STEP_M, publisher) == 1
     [event] = publisher.events
     assert isinstance(event, PositionEvent)
@@ -249,10 +240,10 @@ def test_a_moving_car_publishes_its_position(clean_db, city, place_vehicle):
     assert (event.data.position.lat, event.data.position.lon) == (lat, lon)
 
 
-def test_a_whole_delivery_publishes_the_right_events_in_order(clean_db, city, place_vehicle):
+def test_a_whole_delivery_publishes_the_right_events_in_order(clean_db, city, place_vehicle, recorder):
     vehicle = place_vehicle(0)
     delivery_id = _request(clean_db, city, 2, 4)
-    publisher = RecordingPublisher()
+    publisher = recorder
     _drive_until_idle(clean_db, publisher)
     events = publisher.events
 
@@ -276,9 +267,9 @@ def test_a_whole_delivery_publishes_the_right_events_in_order(clean_db, city, pl
     assert isinstance(before_delivered, PositionEvent) and before_delivered.data.status == "idle"
 
 
-def test_an_idle_car_publishes_nothing(clean_db, place_vehicle):
+def test_an_idle_car_publishes_nothing(clean_db, place_vehicle, recorder):
     place_vehicle(0)
-    publisher = RecordingPublisher()
+    publisher = recorder
     assert step_fleet(create_session_factory(clean_db), STEP_M, publisher) == 0
     assert publisher.events == []
 

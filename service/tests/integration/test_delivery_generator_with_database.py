@@ -99,3 +99,19 @@ def test_generated_trips_either_create_a_delivery_or_are_skipped(clean_db, place
             select(func.count()).select_from(Vehicle).where(Vehicle.status == "to_pickup")
         )
     assert busy == len(created)
+
+
+def test_an_accepted_request_announces_the_new_delivery(clean_db, place_vehicle, city, recorder):
+    vehicle = place_vehicle(0)
+    factory = create_session_factory(clean_db)
+    delivery_id = request_delivery(factory, city, _trip(city, 1, 3), 300.0, recorder)
+    [event] = recorder.events
+    assert (event.type, event.data.id, event.data.vehicle_id, event.data.status) == (
+        "delivery_update", delivery_id, vehicle, "assigned",
+    )
+
+
+def test_a_skipped_request_announces_nothing(clean_db, city, recorder):
+    factory = create_session_factory(clean_db)
+    assert request_delivery(factory, city, _trip(city, 1, 3), 300.0, recorder) is None
+    assert recorder.events == []

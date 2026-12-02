@@ -105,3 +105,19 @@ def place_vehicle(clean_db, city):
             s.flush()
             return v.id
     return make
+
+
+class RecordingPublisher:
+    """Stands in for EventPublisher: remembers what it was asked to send."""
+
+    def __init__(self):
+        self.events = []
+
+    def publish(self, event):
+        self.events.append(event)
+        return True
+
+
+@pytest.fixture
+def recorder():
+    return RecordingPublisher()
