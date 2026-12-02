@@ -36,7 +36,7 @@ def temporary_database(settings: Settings):
 
 @pytest.fixture(scope="session")
 def settings():
-    return Settings(graph_path="/data/samples/chain.graph", simulation_enabled=False)
+    return Settings(graph_path="/data/samples/chain.graph", simulation_enabled=False, redis_channel=f"conduit_test:{uuid.uuid4().hex[:8]}")
 
 
 @pytest.fixture(scope="session")
@@ -116,6 +116,9 @@ class RecordingPublisher:
     def publish(self, event):
         self.events.append(event)
         return True
+
+    def close(self) -> None:
+        pass
 
 
 @pytest.fixture
