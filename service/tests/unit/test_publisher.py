@@ -25,6 +25,11 @@ class FakeClient:
             raise self.error
         self.sent.append((channel, message))
 
+    def ping(self):
+        if self.error is not None:
+            raise self.error
+        return True
+
     def close(self):
         self.closed = True
 
@@ -133,4 +138,24 @@ def test_the_real_client_uses_one_second_timeouts():
     kwargs = publisher._client.connection_pool.connection_kwargs
     assert kwargs["socket_timeout"] == 1.0
     assert kwargs["socket_connect_timeout"] == 1.0
+    publisher.close()
+
+def test_ping_is_true_when_redis_answers():
+    publisher, _, _ = _publisher()
+    assert publisher.ping() is True
+
+
+def test_ping_is_false_on_a_redis_error_and_does_not_pause_publishing():
+    publisher, client, _ = _publisher()
+    client.error = RedisConnectionError("connection refused")
+    assert publisher.ping() is False
+    client.error = None
+    assert publisher.publish(_event()) is True  # the failed ping did not start a pause
+
+
+def test_a_dead_redis_gives_ping_false_quickly_and_no_exception():
+    publisher = EventPublisher.from_settings(_dead_settings())
+    started = time.monotonic()
+    assert publisher.ping() is False
+    assert time.monotonic() - started < 2.0
     publisher.close()

@@ -24,6 +24,7 @@ def test_health_reports_database_down_but_graph_loaded():
     assert res.json() == {
         "status": "degraded",
         "database": "unavailable",
+        "redis": "unavailable",
         "graph": {"nodes": 7, "edges": 13},
     }
 
