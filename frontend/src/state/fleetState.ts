@@ -35,6 +35,13 @@ export function applyDeliveries(state: FleetState, deliveries: Delivery[]): Flee
   return { ...state, deliveries: merged };
 }
 
+// a delivery the API says does not exist (for example after a dev reset)
+export function dropDelivery(state: FleetState, id: string): FleetState {
+  const deliveries = { ...state.deliveries };
+  delete deliveries[id];
+  return { ...state, deliveries };
+}
+
 export function applySnapshot(
   state: FleetState,
   snapshot: { vehicles: Vehicle[]; deliveries: Delivery[] },
