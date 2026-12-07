@@ -22,3 +22,13 @@ export type Delivery = {
   eta: string | null;
   legs: Leg[]; // to_pickup first
 };
+
+// messages on /ws/fleet (service/app/schemas/events.py); a position carries exactly a Vehicle
+export type PositionEvent = { type: "position"; data: Vehicle; ts: string };
+export type DeliveryUpdateEvent = {
+  type: "delivery_update";
+  data: { id: string; vehicle_id: string; status: DeliveryStatus };
+  ts: string;
+};
+export type AgentMessageEvent = { type: "agent_message"; data: Record<string, unknown>; ts: string };
+export type FleetEvent = PositionEvent | DeliveryUpdateEvent | AgentMessageEvent;
