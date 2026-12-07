@@ -6,6 +6,7 @@ import {
   applyEvent,
   applySnapshot,
   deliveryForVehicle,
+  dropDelivery,
   emptyFleet,
   staleActiveIds,
   unknownDeliveryId,
@@ -130,5 +131,12 @@ describe("selectors", () => {
   it("deliveryForVehicle finds the car's active delivery", () => {
     const state = withJobs(job("old", "c1", "delivered"), job("new", "c1", "assigned"));
     expect(deliveryForVehicle(state, "c1")?.id).toBe("new");
+  });
+});
+
+describe("dropDelivery", () => {
+  it("removes one delivery and leaves the others", () => {
+    const state = withJobs(job("d1", "c1"), job("d2", "c2"));
+    expect(Object.keys(dropDelivery(state, "d1").deliveries)).toEqual(["d2"]);
   });
 });
