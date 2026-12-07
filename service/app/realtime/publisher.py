@@ -72,6 +72,14 @@ class EventPublisher:
             self._failing = False
             log.info("redis publishing recovered")
         return True
-
+    
+    def ping(self) -> bool:
+        """Does Redis answer? For /health. Same short timeouts as publishing; a Redis problem
+           gives False, never an exception, and never pauses publishing."""
+        try:
+            return bool(self._client.ping())
+        except RedisError:
+            return False
+        
     def close(self) -> None:
         self._client.close()
