@@ -14,6 +14,7 @@ from app.db.session import create_db_engine, create_session_factory
 from app.main import create_app
 from app.models import Delivery, Vehicle
 from app.schemas.geo import Point
+from app.schemas.events import DeliveryUpdateEvent, PositionEvent
 from app.sim import scheduler as sched
 from app.sim.scheduler import SIMULATOR_LOCK_KEY, Simulation, SimulatorLock
 
@@ -38,9 +39,10 @@ def _sim_settings(settings, engine, **overrides):
     return settings.model_copy(update=values)
 
 
-def _simulation(engine, city, settings):
+def _simulation(engine, city, settings, publisher=None, **overrides):
     return Simulation(
-        engine, create_session_factory(engine), city, _sim_settings(settings, engine)
+        engine, create_session_factory(engine), city,
+        _sim_settings(settings, engine, **overrides), publisher,
     )
 
 
@@ -133,7 +135,7 @@ def test_a_second_simulation_on_the_same_database_does_not_start(clean_db, city,
 def test_stop_cancels_a_tick_that_will_not_finish(clean_db, city, settings, monkeypatch):
     started = threading.Event()
 
-    def stuck_tick(session_factory, step_m):
+    def stuck_tick(session_factory, step_m, publisher=None):
         started.set()
         time.sleep(0.5)
         return 0
@@ -164,7 +166,7 @@ def test_a_failing_tick_is_logged_and_the_loop_keeps_going(
 ):
     calls = []
 
-    def flaky_tick(session_factory, step_m):
+    def flaky_tick(session_factory, step_m, publisher=None):
         calls.append(step_m)
         if len(calls) == 1:
             raise RuntimeError("boom")
@@ -249,3 +251,61 @@ def test_a_second_app_on_the_same_database_does_not_start_the_simulation(clean_d
             assert second.app.state.simulation is None
             assert second.get("/health").status_code == 200  # it still serves the API
     assert _lock_is_free(clean_db)
+
+
+def test_the_simulation_publishes_what_the_cars_do(clean_db, place_vehicle, city, settings, recorder):
+    place_vehicle(0)
+    with Session(clean_db) as s:
+        delivery_id = create_delivery(s, city, _point(city, 2), _point(city, 4), 300.0)
+
+    def delivered():
+        return any(
+            isinstance(e, DeliveryUpdateEvent) and e.data.status == "delivered"
+            for e in list(recorder.events)
+        )
+
+    async def scenario():
+        sim = _simulation(clean_db, city, settings, recorder)
+        try:
+            assert await sim.start() is True
+            deadline = time.monotonic() + 15
+            while not delivered() and time.monotonic() < deadline:
+                await asyncio.sleep(0.05)
+        finally:
+            await sim.stop()
+
+    asyncio.run(scenario())
+    events = recorder.events
+    updates = [e for e in events if isinstance(e, DeliveryUpdateEvent)]
+    assert [u.data.status for u in updates] == ["picked_up", "delivered"]
+    assert {u.data.id for u in updates} == {delivery_id}
+    assert any(isinstance(e, PositionEvent) for e in events)
+
+
+def test_the_generator_loop_announces_the_deliveries_it_creates(
+    clean_db, place_vehicle, city, settings, recorder
+):
+    vehicle = place_vehicle(0)
+
+    def assigned():
+        return [
+            e for e in list(recorder.events)
+            if isinstance(e, DeliveryUpdateEvent) and e.data.status == "assigned"
+        ]
+
+    async def scenario():
+        sim = _simulation(
+            clean_db, city, settings, recorder,
+            generator_min_interval_s=0.05, generator_max_interval_s=0.05,
+        )
+        try:
+            assert await sim.start() is True
+            deadline = time.monotonic() + 15
+            while not assigned() and time.monotonic() < deadline:
+                await asyncio.sleep(0.05)
+        finally:
+            await sim.stop()
+
+    asyncio.run(scenario())
+    first = assigned()[0]
+    assert first.data.vehicle_id == vehicle

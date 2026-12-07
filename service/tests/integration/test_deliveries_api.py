@@ -151,3 +151,21 @@ def test_get_unknown_delivery_is_404(client):
 
 def test_get_malformed_id_is_422(client):
     assert client.get("/deliveries/not-a-uuid").status_code == 422
+
+
+def test_creating_a_delivery_announces_it(client, place_vehicle, city, recorder):
+    vehicle = place_vehicle(0)
+    client.app.state.publisher = recorder
+    res = client.post("/deliveries", json=trip(city, 1, 3))
+    assert res.status_code == 201
+    [event] = recorder.events
+    assert (event.type, event.data.status) == ("delivery_update", "assigned")
+    assert str(event.data.id) == res.json()["id"]
+    assert event.data.vehicle_id == vehicle
+
+
+def test_a_rejected_request_announces_nothing(client, city, recorder):
+    client.app.state.publisher = recorder
+    res = client.post("/deliveries", json=trip(city, 1, 3))  # no vehicles at all
+    assert res.status_code == 409
+    assert recorder.events == []

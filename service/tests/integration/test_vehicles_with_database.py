@@ -8,6 +8,7 @@ from app.core.assignment import create_delivery
 from app.db.session import create_session_factory
 from app.models import Delivery, Vehicle
 from app.schemas.geo import Point
+from app.schemas.events import DeliveryUpdateEvent, PositionEvent
 from app.sim import vehicles as sim
 from app.sim.vehicles import step_fleet
 
@@ -200,3 +201,85 @@ def test_idle_vehicles_are_never_touched(clean_db, place_vehicle, city):
         status, progress, pos = _vehicle_row(clean_db, vehicle)
         assert (status, progress) == ("idle", 0.0)
         assert pos == pytest.approx(_coords(city, node), abs=1e-9)
+
+
+# For redis events
+
+class CheckingPublisher:
+    """Looks at the database each time it is asked to publish. A change that is not
+    committed yet is invisible to a separate session."""
+
+    def __init__(self, engine, vehicle_id):
+        self._engine = engine
+        self._vehicle_id = vehicle_id
+        self.seen = []
+
+    def publish(self, event):
+        self.seen.append((event, _vehicle_row(self._engine, self._vehicle_id)))
+        return True
+
+
+def _drive_until_idle(engine, publisher, max_ticks=100):
+    factory = create_session_factory(engine)
+    for _ in range(max_ticks):
+        if step_fleet(factory, STEP_M, publisher) == 0:
+            return
+    pytest.fail("the car never became idle")
+
+
+def test_a_moving_car_publishes_its_position(clean_db, city, place_vehicle, recorder):
+    vehicle = place_vehicle(0)
+    _request(clean_db, city, 2, 4)
+    publisher = recorder
+    assert step_fleet(create_session_factory(clean_db), STEP_M, publisher) == 1
+    [event] = publisher.events
+    assert isinstance(event, PositionEvent)
+    assert event.data.id == vehicle
+    assert event.data.status == "to_pickup"
+    _, _, (lat, lon) = _vehicle_row(clean_db, vehicle)
+    assert (event.data.position.lat, event.data.position.lon) == (lat, lon)
+
+
+def test_a_whole_delivery_publishes_the_right_events_in_order(clean_db, city, place_vehicle, recorder):
+    vehicle = place_vehicle(0)
+    delivery_id = _request(clean_db, city, 2, 4)
+    publisher = recorder
+    _drive_until_idle(clean_db, publisher)
+    events = publisher.events
+
+    positions = [e for e in events if isinstance(e, PositionEvent)]
+    updates = [e for e in events if isinstance(e, DeliveryUpdateEvent)]
+    assert all(p.data.id == vehicle for p in positions)
+
+    # the car's status goes to_pickup, to_dropoff, idle, and ends on the dropoff node
+    statuses = [p.data.status for p in positions]
+    steps = [s for i, s in enumerate(statuses) if i == 0 or s != statuses[i - 1]]
+    assert steps == ["to_pickup", "to_dropoff", "idle"]
+    last = positions[-1].data.position
+    assert (last.lat, last.lon) == pytest.approx(_coords(city, 4), abs=1e-9)
+
+    # the delivery goes picked_up, then delivered, each right after the move that caused it
+    assert [u.data.status for u in updates] == ["picked_up", "delivered"]
+    assert all(u.data.id == delivery_id and u.data.vehicle_id == vehicle for u in updates)
+    before_pickup = events[events.index(updates[0]) - 1]
+    before_delivered = events[events.index(updates[1]) - 1]
+    assert isinstance(before_pickup, PositionEvent) and before_pickup.data.status == "to_dropoff"
+    assert isinstance(before_delivered, PositionEvent) and before_delivered.data.status == "idle"
+
+
+def test_an_idle_car_publishes_nothing(clean_db, place_vehicle, recorder):
+    place_vehicle(0)
+    publisher = recorder
+    assert step_fleet(create_session_factory(clean_db), STEP_M, publisher) == 0
+    assert publisher.events == []
+
+
+def test_events_go_out_only_after_the_change_is_committed(clean_db, city, place_vehicle):
+    vehicle = place_vehicle(0)
+    _request(clean_db, city, 2, 4)
+    publisher = CheckingPublisher(clean_db, vehicle)
+    step_fleet(create_session_factory(clean_db), STEP_M, publisher)
+    [(event, (status, progress, position))] = publisher.seen
+    assert progress == STEP_M
+    assert status == "to_pickup"
+    assert position == (event.data.position.lat, event.data.position.lon)

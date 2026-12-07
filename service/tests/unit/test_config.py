@@ -7,7 +7,8 @@ ENV_NAMES = [
     "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB", "POSTGRES_HOST",
     "POSTGRES_PORT", "GRAPH_PATH", "MAX_SNAP_DISTANCE_M", "FLEET_SIZE", "FLEET_SEED",
     "GENERATOR_SEED", "GENERATOR_MIN_INTERVAL_S", "GENERATOR_MAX_INTERVAL_S",
-    "SIMULATION_ENABLED", "VEHICLE_SPEED_MPS", "SIM_TICK_S",
+    "SIMULATION_ENABLED", "VEHICLE_SPEED_MPS", "SIM_TICK_S", "REDIS_URL", "REDIS_CHANNEL",
+    "WS_MAX_CLIENTS", "ENV_NAMES",
 ]
 
 
@@ -86,6 +87,32 @@ def test_an_explicit_value_beats_the_environment(env):
     [("VEHICLE_SPEED_MPS", "0"), ("VEHICLE_SPEED_MPS", "-3"), ("SIM_TICK_S", "0"), ("SIM_TICK_S", "-1")],
 )
 def test_non_positive_speed_or_tick_is_an_error(env, name, value):
+    env.setenv(name, value)
+    with pytest.raises(ValidationError):
+        Settings()
+
+def test_realtime_defaults(env):
+    s = Settings()
+    assert s.redis_url == "redis://redis:6379/0"
+    assert s.redis_channel == "conduit:fleet"
+    assert s.ws_max_clients == 100
+
+
+def test_realtime_settings_can_be_overridden_by_env(env):
+    env.setenv("REDIS_URL", "redis://localhost:6380/1")
+    env.setenv("REDIS_CHANNEL", "test:fleet")
+    env.setenv("WS_MAX_CLIENTS", "5")
+    s = Settings()
+    assert (s.redis_url, s.redis_channel, s.ws_max_clients) == (
+        "redis://localhost:6380/1", "test:fleet", 5,
+    )
+
+
+@pytest.mark.parametrize(
+    "name, value",
+    [("WS_MAX_CLIENTS", "0"), ("WS_MAX_CLIENTS", "-1"), ("REDIS_CHANNEL", "")],
+)
+def test_bad_realtime_settings_are_an_error(env, name, value):
     env.setenv(name, value)
     with pytest.raises(ValidationError):
         Settings()

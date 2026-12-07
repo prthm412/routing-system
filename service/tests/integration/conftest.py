@@ -36,7 +36,7 @@ def temporary_database(settings: Settings):
 
 @pytest.fixture(scope="session")
 def settings():
-    return Settings(graph_path="/data/samples/chain.graph", simulation_enabled=False)
+    return Settings(graph_path="/data/samples/chain.graph", simulation_enabled=False, redis_channel=f"conduit_test:{uuid.uuid4().hex[:8]}")
 
 
 @pytest.fixture(scope="session")
@@ -105,3 +105,22 @@ def place_vehicle(clean_db, city):
             s.flush()
             return v.id
     return make
+
+
+class RecordingPublisher:
+    """Stands in for EventPublisher: remembers what it was asked to send."""
+
+    def __init__(self):
+        self.events = []
+
+    def publish(self, event):
+        self.events.append(event)
+        return True
+
+    def close(self) -> None:
+        pass
+
+
+@pytest.fixture
+def recorder():
+    return RecordingPublisher()

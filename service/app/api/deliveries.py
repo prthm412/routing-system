@@ -10,6 +10,7 @@ from app.core.errors import DomainError
 from app.models import Delivery, Route, RouteLeg
 from app.schemas.delivery import DeliveryCreate, DeliveryOut, LegOut
 from app.schemas.geo import Point
+from app.realtime.announce import announce_delivery
 
 router = APIRouter(prefix="/deliveries", tags=["deliveries"])
 
@@ -59,6 +60,7 @@ def create(body: DeliveryCreate, request: Request, session: Session = Depends(ge
         delivery_id = create_delivery(session, request.app.state.city, body.pickup, body.dropoff, request.app.state.settings.max_snap_distance_m)
     except DomainError as err:
         raise HTTPException(err.status_code, detail={"code": err.code, "message": err.message}) from err
+    announce_delivery(request.app.state.session_factory, delivery_id, request.app.state.publisher)
     return load_delivery(session, delivery_id)
 
 

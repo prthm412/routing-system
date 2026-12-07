@@ -11,6 +11,7 @@ def _settings(**overrides):
         postgres_host="127.0.0.1", postgres_port=1,  # nothing listens here
         graph_path="/data/samples/tiny.graph",
         simulation_enabled=False,
+        redis_url="redis://127.0.0.1:1/0",  # nothing listens here
     )
     values.update(overrides)
     return Settings(**values)
@@ -23,6 +24,7 @@ def test_health_reports_database_down_but_graph_loaded():
     assert res.json() == {
         "status": "degraded",
         "database": "unavailable",
+        "redis": "unavailable",
         "graph": {"nodes": 7, "edges": 13},
     }
 

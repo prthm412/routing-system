@@ -12,6 +12,8 @@ Development - 3 : FastAPI Service, PostgreSQL/PostGIS Persistence and Vehicle As
 
 Development - 4 : Fleet Simulation and Synthetic Delivery Requests
 
+Development - 5 : Real-Time Fleet Events (Redis and WebSocket)
+
 ## Planned technology stack
 
 - C++: A* routing engine and spatial indexing
@@ -45,15 +47,17 @@ I will implement it incrementally with verified integration checkpoints.
  - PostgreSQL + PostGIS persistence: vehicles, deliveries and routes (each route leg stored as a PostGIS line), with the schema managed by Alembic migrations
  - Demo fleet: `python -m app.db.seed` puts 5 idle vehicles on road nodes, the same ones every time
  - Fleet simulation: vehicles move along their routes at an assumed 12.0 m/s, one step per second, and seeded random delivery requests arrive every 90 to 180 seconds; it is off unless `SIMULATION_ENABLED=true` and only one simulator can run at a time
+ - Real-time fleet events: the simulation publishes car positions and delivery status changes to Redis, and `/ws/fleet` streams them to WebSocket clients as `{type, data, ts}` messages (read-only); Redis pub/sub keeps nothing, so a client opens the socket first, then fetches `GET /vehicles` and `GET /deliveries/{id}`, and fetches them again after a reconnect; a slow client is closed without affecting the others; with Redis down the REST API keeps working and `/health` reports `redis` as `unavailable`
  - Test suites: unit tests that need no database, and integration tests that build a temporary database from the migrations, including a test where simultaneous requests race for one vehicle
 
-A delivery can be requested through the REST API, assigned to the nearest idle vehicle and routed. With the simulation switched on, vehicles drive their routes and random customers arrive. The timing is simulated, not real traffic. The ETA is not computed yet. Real-time updates and the dashboard are not built yet.
+A delivery can be requested through the REST API, assigned to the nearest idle vehicle and routed. With the simulation switched on, vehicles drive their routes and random customers arrive. The timing is simulated, not real traffic. The ETA is not computed yet. Live updates are streamed over a WebSocket. The dashboard is not built yet.
 
 Design decisions: 
  - [docs/adr/0001-nyc-single-city-bounded-graph.md](docs/adr/0001-nyc-single-city-bounded-graph.md)
  - [docs/adr/0002-python-bridge-city-handle.md](docs/adr/0002-python-bridge-city-handle.md)
  - [docs/adr/0003-delivery-assignment-and-persistence.md](docs/adr/0003-delivery-assignment-and-persistence.md)
  - [docs/adr/0004-fleet-simulation.md](docs/adr/0004-fleet-simulation.md)
+ - [docs/adr/0005-realtime-fleet-events.md](docs/adr/0005-realtime-fleet-events.md)
 
 Road data: (c) OpenStreetMap contributors (ODbL).
 
@@ -151,6 +155,18 @@ You should see `simulation started: 12.0 m/s, tick 1.00 s`. The timing is simula
 for i in $(seq 1 12); do date +%T; docker compose exec -T db psql -U conduit -d conduit -c "SELECT left(id::text, 4) AS car, status, round(leg_progress_m::numeric) AS meters_on_leg FROM vehicles ORDER BY id"; sleep 5; done
 ```
 
+Live updates need Redis. The app starts without it (`/health` then shows `"redis": "unavailable"`) and connects by itself once Redis is up. Start it:
+
+```bash
+docker compose up -d redis
+```
+
+With the simulation running, watch the stream from another Git Bash window (without `--service-ports`). Every message is `{"type", "data", "ts"}`: `position` for a car and `delivery_update` for a delivery. Stop it with Ctrl+C:
+
+```bash
+docker compose run --rm service python -c "from websockets.sync.client import connect; [print(m) for m in connect('ws://host.docker.internal:8000/ws/fleet')]"
+```
+
 Cars keep their position when the app is stopped. To reset the dev data, stop the app, then run the following. Seeding does nothing while vehicles exist, so the truncate comes first.
 
 ```bash
@@ -162,7 +178,7 @@ Run the service tests. Unit tests need no database; integration tests create and
 
 ```bash
 docker compose run --rm service pytest tests/unit
-docker compose up -d db
+docker compose up -d db redis
 docker compose run --rm service pytest tests/integration
 ```
 

@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     vehicle_speed_mps: float = Field(default=12.0, gt=0)
     sim_tick_s: float = Field(default=1.0, gt=0)
 
+    # Real-time events. Redis pub/sub keeps nothing: a client that misses an event resyncs
+    # from the REST snapshot (ADR 0005).
+    redis_url: str = "redis://redis:6379/0"
+    redis_channel: str = Field(default="conduit:fleet", min_length=1)
+    ws_max_clients: int = Field(default=100, ge=1)
+
     def database_url(self, database: str | None = None) -> URL:
         # URL.create escapes special characters in password
         return URL.create(

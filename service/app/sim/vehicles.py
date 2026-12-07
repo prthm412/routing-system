@@ -10,6 +10,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.models import Delivery, DeliveryStatus, Route, RouteLeg, Vehicle, VehicleStatus
+from app.realtime.publisher import EventPublisher
+from app.schemas.events import Event, delivery_update_event, position_event
 
 log = logging.getLogger(__name__)
 
@@ -74,58 +76,81 @@ def _points_from_geojson(geojson) -> list[Point] | None:
     # GeoJSON is [lon, lat]; this module uses (lat, lon)
     return [(lat, lon) for lon, lat in data["coordinates"]]
 
-def advance_vehicle(session: Session, vehicle_id: uuid.UUID, step_m: float) -> bool:
-    """Move one vehicle `step_m` along its current leg in one transaction.
-       `session` must be fresh. True if vehicle moved, False if it was skipped."""
-    with session.begin():
-        vehicle = session.get(Vehicle, vehicle_id)
-        if vehicle is None or vehicle.status == VehicleStatus.IDLE.value:
-            return False
+def _advance(session: Session, vehicle_id: uuid.UUID, step_m: float) -> list[Event] | None:
+    """The inside of one transaction: move the vehicle and describe what happened.
+       Returns the events to publish after the commit, or None if the vehicle was skipped."""
+    vehicle = session.get(Vehicle, vehicle_id)
+    if vehicle is None or vehicle.status == VehicleStatus.IDLE.value:
+        return None
 
-        to_pickup = vehicle.status == VehicleStatus.TO_PICKUP.value
-        leg = RouteLeg.TO_PICKUP if to_pickup else RouteLeg.TO_DROPOFF
-        expected = DeliveryStatus.ASSIGNED if to_pickup else DeliveryStatus.PICKED_UP
+    to_pickup = vehicle.status == VehicleStatus.TO_PICKUP.value
+    leg = RouteLeg.TO_PICKUP if to_pickup else RouteLeg.TO_DROPOFF
+    expected = DeliveryStatus.ASSIGNED if to_pickup else DeliveryStatus.PICKED_UP
 
-        delivery = session.scalar(
-            select(Delivery).where(
-                Delivery.vehicle_id == vehicle.id, Delivery.status == expected.value
-            )
+    delivery = session.scalar(
+        select(Delivery).where(
+            Delivery.vehicle_id == vehicle.id, Delivery.status == expected.value
         )
-        if delivery is None:
-            log.warning("vehicle %s is %s but has no matching delivery (%s); skipped", vehicle.id, vehicle.status, expected.value)
-            return False
+    )
+    if delivery is None:
+        log.warning("vehicle %s is %s but has no matching delivery (%s); skipped", vehicle.id, vehicle.status, expected.value)
+        return None
 
-        row = session.execute(
-            select(Route.distance_m, func.ST_AsGeoJSON(Route.geometry)).where(
-                Route.delivery_id == delivery.id, Route.leg == leg.value
-            )
-        ).one_or_none()
-        if row is None:
-            log.warning("delivery %s has no %s route; vehicle %s skipped", delivery.id, leg.value, vehicle.id)
-            return False
-        distance_m, geojson = row
-        points = _points_from_geojson(geojson)
-        if distance_m > 0 and points is None:
-            log.warning("delivery %s %s route has no geometry; vehicle %s skipped", delivery.id, leg.value, vehicle.id)
-            return False
+    row = session.execute(
+        select(Route.distance_m, func.ST_AsGeoJSON(Route.geometry)).where(
+            Route.delivery_id == delivery.id, Route.leg == leg.value
+        )
+    ).one_or_none()
+    if row is None:
+        log.warning("delivery %s has no %s route; vehicle %s skipped", delivery.id, leg.value, vehicle.id)
+        return None
+    distance_m, geojson = row
+    points = _points_from_geojson(geojson)
+    if distance_m > 0 and points is None:
+        log.warning("delivery %s %s route has no geometry; vehicle %s skipped", delivery.id, leg.value, vehicle.id)
+        return None
 
-        progress, finished = advance_progress(vehicle.leg_progress_m, step_m, distance_m)
-        if finished:
-            if points:  # a zero-length leg has no line; the car is already there
-                vehicle.current_lat, vehicle.current_lon = points[-1]
-            progress = 0.0
-            if to_pickup:
-                    delivery.status = DeliveryStatus.PICKED_UP.value
-                    vehicle.status = VehicleStatus.TO_DROPOFF.value
-            else:
-                delivery.status = DeliveryStatus.DELIVERED.value
-                vehicle.status = VehicleStatus.IDLE.value
+    progress, finished = advance_progress(vehicle.leg_progress_m, step_m, distance_m)
+    status_event = None
+    if finished:
+        if points:  # a zero-length leg has no line; the car is already there
+            vehicle.current_lat, vehicle.current_lon = points[-1]
+        progress = 0.0
+        if to_pickup:
+            delivery.status = DeliveryStatus.PICKED_UP.value
+            vehicle.status = VehicleStatus.TO_DROPOFF.value
         else:
-            vehicle.current_lat, vehicle.current_lon = position_on_line(points, progress, distance_m)
-        vehicle.leg_progress_m = progress
-        return True
+            delivery.status = DeliveryStatus.DELIVERED.value
+            vehicle.status = VehicleStatus.IDLE.value
+        status_event = delivery_update_event(delivery.id, vehicle.id, delivery.status)
+    else:
+        vehicle.current_lat, vehicle.current_lon = position_on_line(points, progress, distance_m)
+    vehicle.leg_progress_m = progress
 
-def step_fleet(session_factory: sessionmaker[Session], step_m: float) -> int:
+    events: list[Event] = [
+        position_event(vehicle.id, vehicle.current_lat, vehicle.current_lon, vehicle.status)
+    ]
+    if status_event is not None:
+        events.append(status_event)
+    return events
+
+
+def advance_vehicle(
+    session: Session, vehicle_id: uuid.UUID, step_m: float, publisher: EventPublisher | None = None
+) -> bool:
+    """Move one vehicle `step_m` along its current leg in one transaction.
+       `session` must be fresh. True if the vehicle moved, False if it was skipped.
+       Events go out only after the commit. `publisher=None` publishes nothing."""
+    with session.begin():
+        events = _advance(session, vehicle_id, step_m)
+    if events is None:
+        return False
+    if publisher is not None:
+        for event in events:
+            publisher.publish(event)
+    return True
+
+def step_fleet(session_factory: sessionmaker[Session], step_m: float, publisher: EventPublisher | None = None) -> int:
     """One tick: move every busy vehicle `step_m`. A vehicle that fails is logged and
        skipped, so the others still movoe.
        Returns how many vehicles moved."""
@@ -136,7 +161,7 @@ def step_fleet(session_factory: sessionmaker[Session], step_m: float) -> int:
     for vehicle_id in busy:
         try:
             with session_factory() as session:
-                if advance_vehicle(session, vehicle_id, step_m):
+                if advance_vehicle(session, vehicle_id, step_m, publisher):
                     moved += 1
         except Exception:
             log.exception("vehicle %s failed this tick; skipped", vehicle_id)

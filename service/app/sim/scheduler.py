@@ -10,6 +10,7 @@ from app.config import Settings
 from app.core.engine_bridge import City
 from app.sim.delivery_generator import RequestGenerator, request_delivery
 from app.sim.vehicles import step_fleet
+from app.realtime.publisher import EventPublisher
 
 log = logging.getLogger(__name__)
 
@@ -58,7 +59,8 @@ class SimulatorLock:
 
 class Simulation:
     """The vehicle loop and the request-generator loop, started once, stopped cleanly."""
-    def __init__(self, engine: Engine, session_factory: sessionmaker[Session], city: City, settings: Settings) -> None:
+    def __init__(self, engine: Engine, session_factory: sessionmaker[Session], city: City, settings: Settings, publisher: EventPublisher | None = None) -> None:
+        self._publisher = publisher
         self._session_factory = session_factory
         self._city = city
         self._settings = settings
@@ -127,7 +129,7 @@ class Simulation:
         while not self._stop.is_set():
             started = loop.time()
             try:
-                await asyncio.to_thread(step_fleet, self._session_factory, step_m)
+                await asyncio.to_thread(step_fleet, self._session_factory, step_m, self._publisher)
             except Exception:
                 log.exception("vehicle tick failed; carrying on")
             await self._sleep(max(0.0, tick_s - (loop.time() - started)))
@@ -141,7 +143,7 @@ class Simulation:
                 trip = self._generator.next_trip()
                 await asyncio.to_thread(
                     request_delivery, self._session_factory, self._city, trip,
-                    self._settings.max_snap_distance_m,
+                    self._settings.max_snap_distance_m, self._publisher,
                 )
             except Exception:
                 log.exception("generator step failed; carrying on")
