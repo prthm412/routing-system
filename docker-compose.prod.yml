@@ -1,5 +1,7 @@
 # Production stack: docker compose -f docker-compose.prod.yml up -d
 # Only the page container (Caddy) is reachable from outside; the API, database and Redis are not.
+# The images are built by GitHub Actions; `docker compose pull` fetches them on the server.
+# `docker compose build` still builds them locally.
 services:
   db:
     image: postgis/postgis:16-3.4
@@ -24,6 +26,7 @@ services:
       retries: 10
 
   api:
+    image: ghcr.io/prthm412/conduit-api:latest
     build:
       context: .
       dockerfile: service/Dockerfile
@@ -40,6 +43,7 @@ services:
         condition: service_healthy
 
   web:
+    image: ghcr.io/prthm412/conduit-web:latest
     build:
       context: frontend
       dockerfile: Dockerfile

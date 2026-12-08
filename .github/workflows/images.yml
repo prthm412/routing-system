@@ -1,0 +1,47 @@
+name: images
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish the API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: service/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/prthm412/conduit-api:latest
+            ghcr.io/prthm412/conduit-api:${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/prthm412/routing-system
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+
+      - name: Build and publish the page image
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          push: true
+          tags: |
+            ghcr.io/prthm412/conduit-web:latest
+            ghcr.io/prthm412/conduit-web:${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/prthm412/routing-system
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,scope=web,mode=max
