@@ -4,8 +4,9 @@ import { SectionHeading } from "./components/SectionHeading";
 import { useFleet } from "./hooks/useFleet";
 import { TAGLINE } from "./site";
 import { activeDeliveries } from "./state/fleetState";
+import { FleetMap } from "./map/FleetMap";
 
-// the demo is a plain view of the live data until the map replaces it
+// the map shows the live cars; the plain lists stay below it until the delivery panel replaces them
 export default function App() {
   const { state, connection } = useFleet();
   const cars = Object.values(state.vehicles);
@@ -27,6 +28,11 @@ export default function App() {
               <span className="status-dot" aria-hidden />
               {connection.status}
               {connection.reason ? ` (${connection.reason})` : ""}
+            </p>
+            <FleetMap vehicles={cars} />
+            <p className="map-legend">
+              <span>I idle</span> <span>P heading to pickup</span> <span>D heading to drop-off</span>
+              <span>Dotted box: where cars can be sent</span>
             </p>
             <div className="panel">
               <h3>Cars ({cars.length})</h3>

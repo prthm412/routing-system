@@ -351,3 +351,108 @@ main {
 .plain-list li:first-child {
   border-top: none;
 }
+
+/* map: its own stacking context, so Leaflet's layers (z-index up to 1000) stay under the frame (40) */
+.map-wrap {
+  position: relative;
+  isolation: isolate;
+  margin: 0 0 0.5rem;
+  border: 1px dotted var(--rule);
+}
+
+.map {
+  height: 60vh;
+  min-height: 320px;
+  background: var(--card);
+  font-family: var(--font-label);
+}
+
+@media (min-width: 768px) {
+  .map {
+    height: 70vh;
+  }
+}
+
+/* the dark theme darkens only the map pictures, never the cars or the box */
+.dark .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
+}
+
+/* the dotted box that marks where cars can be sent */
+.leaflet-container .service-box-pane svg path {
+  stroke: var(--primary);
+  stroke-dasharray: 2 6;
+  stroke-linecap: butt;
+  pointer-events: none; /* the box must never catch a click meant for the map */
+}
+
+/* cars: a square and a letter; the fill differs too, so no state depends on color alone */
+.car-marker {
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--foreground);
+  font-family: var(--font-label);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.car-marker-idle {
+  background: var(--card);
+  color: var(--foreground);
+}
+
+.car-marker-to_pickup {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.car-marker-to_dropoff {
+  background: var(--chart-2);
+  color: var(--background);
+}
+
+/* Leaflet's own controls and credit line, in the site's colors and with sharp corners */
+.leaflet-container .leaflet-bar,
+.leaflet-container .leaflet-bar a,
+.leaflet-container .leaflet-bar a:first-child,
+.leaflet-container .leaflet-bar a:last-child,
+.leaflet-container .leaflet-control-attribution {
+  border-radius: 0;
+}
+
+.leaflet-container .leaflet-bar {
+  border: 1px solid var(--rule);
+  box-shadow: none;
+}
+
+.leaflet-container .leaflet-bar a {
+  background: var(--card);
+  color: var(--foreground);
+  border-bottom: 1px solid var(--rule);
+}
+
+.leaflet-container .leaflet-bar a:hover {
+  background: var(--accent);
+}
+
+.leaflet-container .leaflet-control-attribution {
+  background: color-mix(in srgb, var(--background) 80%, transparent);
+  color: var(--muted-foreground);
+  font-family: var(--font-label);
+  font-size: 0.6875rem;
+}
+
+.leaflet-container .leaflet-control-attribution a {
+  color: var(--primary);
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0 0 1rem;
+  color: var(--muted-foreground);
+  font-family: var(--font-label);
+  font-size: 0.75rem;
+}
