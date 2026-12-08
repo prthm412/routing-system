@@ -1,15 +1,27 @@
+import { useCallback, useState } from "react";
 import { BackgroundFrame } from "./components/BackgroundFrame";
+import { CarList } from "./components/CarList";
+import { DeliveryList } from "./components/DeliveryList";
 import { Navbar } from "./components/Navbar";
 import { SectionHeading } from "./components/SectionHeading";
 import { useFleet } from "./hooks/useFleet";
+import { useOwnDeliveries } from "./hooks/useOwnDeliveries";
+import { FleetMap } from "./map/FleetMap";
 import { TAGLINE } from "./site";
 import { activeDeliveries } from "./state/fleetState";
-import { FleetMap } from "./map/FleetMap";
+import { toggleSelection } from "./state/selection";
 
-// the map shows the live cars; the plain lists stay below it until the delivery panel replaces them
+// the demo: the live map, with the deliveries and cars beside it as rows that select the same car
 export default function App() {
   const { state, connection } = useFleet();
-  const cars = Object.values(state.vehicles);
+  const { ownIds } = useOwnDeliveries();
+  const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
+  const select = useCallback(
+    (vehicleId: string) => setSelectedVehicleId((current) => toggleSelection(current, vehicleId)),
+    [],
+  );
+
+  const cars = Object.values(state.vehicles).sort((a, b) => (a.id < b.id ? -1 : 1));
   const jobs = activeDeliveries(state);
 
   return (
@@ -29,30 +41,31 @@ export default function App() {
               {connection.status}
               {connection.reason ? ` (${connection.reason})` : ""}
             </p>
-            <FleetMap vehicles={cars} />
-            <p className="map-legend">
-              <span>I idle</span> <span>P heading to pickup</span> <span>D heading to drop-off</span>
-              <span>Dotted box: where cars can be sent</span>
-            </p>
-            <div className="panel">
-              <h3>Cars ({cars.length})</h3>
-              <ul className="plain-list">
-                {cars.map((car) => (
-                  <li key={car.id}>
-                    {car.id.slice(0, 4)} {car.status} {car.position.lat.toFixed(5)}, {car.position.lon.toFixed(5)}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="panel">
-              <h3>Active deliveries ({jobs.length})</h3>
-              <ul className="plain-list">
-                {jobs.map((job) => (
-                  <li key={job.id}>
-                    {job.id.slice(0, 4)} {job.status} by car {job.vehicle_id.slice(0, 4)}
-                  </li>
-                ))}
-              </ul>
+            <div className="demo-grid">
+              <div className="demo-map">
+                <FleetMap
+                  vehicles={cars}
+                  deliveries={jobs}
+                  selectedVehicleId={selectedVehicleId}
+                  ownIds={ownIds}
+                  onSelect={select}
+                />
+                <p className="map-legend">
+                  <span>I idle</span> <span>P heading to pickup</span> <span>D heading to drop-off</span>
+                  <span>A pickup spot, B drop-off spot</span>
+                  <span>Dashed line: car to pickup. Solid line: pickup to drop-off.</span>
+                  <span>Dotted box: where cars can be sent</span>
+                </p>
+              </div>
+              <div className="demo-side">
+                <DeliveryList
+                  deliveries={jobs}
+                  selectedVehicleId={selectedVehicleId}
+                  ownIds={ownIds}
+                  onSelect={select}
+                />
+                <CarList cars={cars} selectedVehicleId={selectedVehicleId} onSelect={select} />
+              </div>
             </div>
           </section>
         </main>
