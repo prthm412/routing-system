@@ -16,6 +16,22 @@ def trip(city, pickup_node, dropoff_node):
 def flat(points):
     return [x for p in points for x in p]
 
+def get_active(client):
+    res = client.get("/deliveries/active")
+    assert res.status_code == 200
+    return res.json()
+
+
+def insert_delivery(engine, vehicle_id, status="assigned", delivery_id=None):
+    delivery_id = delivery_id or uuid.uuid4()
+    with engine.begin() as conn:
+        conn.execute(
+            text("INSERT INTO deliveries (id, vehicle_id, pickup_lat, pickup_lon, "
+                 "dropoff_lat, dropoff_lon, status) "
+                 "VALUES (:id, :vid, 40.70, -74.00, 40.71, -73.99, :status)"),
+            {"id": delivery_id, "vid": vehicle_id, "status": status},
+        )
+    return delivery_id
 
 def test_creates_delivery_with_nearest_vehicle_and_both_legs(client, place_vehicle, city):
     near = place_vehicle(0)
@@ -169,3 +185,37 @@ def test_a_rejected_request_announces_nothing(client, city, recorder):
     res = client.post("/deliveries", json=trip(city, 1, 3))  # no vehicles at all
     assert res.status_code == 409
     assert recorder.events == []
+
+def test_active_list_is_empty_without_deliveries(client):
+    assert get_active(client) == []
+
+
+def test_active_list_includes_assigned_and_picked_up(client, clean_db, place_vehicle):
+    assigned = insert_delivery(clean_db, place_vehicle(0), "assigned")
+    picked_up = insert_delivery(clean_db, place_vehicle(5), "picked_up")
+    statuses = {item["id"]: item["status"] for item in get_active(client)}
+    assert statuses == {str(assigned): "assigned", str(picked_up): "picked_up"}
+
+
+def test_active_list_excludes_delivered(client, clean_db, place_vehicle):
+    active = insert_delivery(clean_db, place_vehicle(0), "assigned")
+    insert_delivery(clean_db, place_vehicle(5), "delivered")
+    assert [item["id"] for item in get_active(client)] == [str(active)]
+
+
+def test_active_list_is_ordered_by_id(client, clean_db, place_vehicle):
+    first, second, third = (uuid.UUID(int=n) for n in (1, 2, 3))
+    for delivery_id in (third, first, second):  # inserted out of order on purpose
+        insert_delivery(clean_db, place_vehicle(0), delivery_id=delivery_id)
+    assert [item["id"] for item in get_active(client)] == [str(first), str(second), str(third)]
+
+
+def test_each_active_item_equals_the_single_delivery_body(client, place_vehicle, city):
+    place_vehicle(0)
+    place_vehicle(5)
+    client.post("/deliveries", json=trip(city, 1, 3))
+    client.post("/deliveries", json=trip(city, 2, 4))
+    items = get_active(client)
+    assert len(items) == 2
+    for item in items:
+        assert client.get(f"/deliveries/{item['id']}").json() == item

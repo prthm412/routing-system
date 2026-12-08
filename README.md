@@ -14,6 +14,8 @@ Development - 4 : Fleet Simulation and Synthetic Delivery Requests
 
 Development - 5 : Real-Time Fleet Events (Redis and WebSocket)
 
+Development - 6 : Live Dispatch Dashboard (React and Leaflet)
+
 ## Planned technology stack
 
 - C++: A* routing engine and spatial indexing
@@ -48,9 +50,12 @@ I will implement it incrementally with verified integration checkpoints.
  - Demo fleet: `python -m app.db.seed` puts 5 idle vehicles on road nodes, the same ones every time
  - Fleet simulation: vehicles move along their routes at an assumed 12.0 m/s, one step per second, and seeded random delivery requests arrive every 90 to 180 seconds; it is off unless `SIMULATION_ENABLED=true` and only one simulator can run at a time
  - Real-time fleet events: the simulation publishes car positions and delivery status changes to Redis, and `/ws/fleet` streams them to WebSocket clients as `{type, data, ts}` messages (read-only); Redis pub/sub keeps nothing, so a client opens the socket first, then fetches `GET /vehicles` and `GET /deliveries/{id}`, and fetches them again after a reconnect; a slow client is closed without affecting the others; with Redis down the REST API keeps working and `/health` reports `redis` as `unavailable`
+ - Active deliveries: `GET /deliveries/active` lists every delivery that is not delivered yet, with its routes, so a page that opens mid-delivery can draw them
+ - Live dashboard (React, TypeScript, Leaflet): one page that opens the WebSocket first, then loads the snapshot and applies what arrived meanwhile, and recovers by itself after a disconnect (backoff, a refresh every 30 s and when the tab becomes visible again); a map framed on the service area with the dotted box, square car markers (a letter and a fill show the state), both route legs of every delivery, and a thick highlight for the selected car and for the visitor's own delivery; the visitor clicks two spots to request a delivery and gets a plain message for each kind of error; the page says the fleet is simulated and credits OpenStreetMap
+ - Frontend tests (Vitest): the connection loop with a fake socket and fake timers, the state rules, event parsing, the request flow, and the selection and theme logic
  - Test suites: unit tests that need no database, and integration tests that build a temporary database from the migrations, including a test where simultaneous requests race for one vehicle
 
-A delivery can be requested through the REST API, assigned to the nearest idle vehicle and routed. With the simulation switched on, vehicles drive their routes and random customers arrive. The timing is simulated, not real traffic. The ETA is not computed yet. Live updates are streamed over a WebSocket. The dashboard is not built yet.
+A delivery can be requested through the REST API, assigned to the nearest idle vehicle and routed. With the simulation switched on, vehicles drive their routes and random customers arrive. The timing is simulated, not real traffic. The ETA is not computed yet. Live updates are streamed over a WebSocket and shown on a map, and a visitor can request a delivery by clicking two spots.
 
 Design decisions: 
  - [docs/adr/0001-nyc-single-city-bounded-graph.md](docs/adr/0001-nyc-single-city-bounded-graph.md)
@@ -58,6 +63,7 @@ Design decisions:
  - [docs/adr/0003-delivery-assignment-and-persistence.md](docs/adr/0003-delivery-assignment-and-persistence.md)
  - [docs/adr/0004-fleet-simulation.md](docs/adr/0004-fleet-simulation.md)
  - [docs/adr/0005-realtime-fleet-events.md](docs/adr/0005-realtime-fleet-events.md)
+ - [docs/adr/0006-dashboard-data-flow.md](docs/adr/0006-dashboard-data-flow.md)
 
 Road data: (c) OpenStreetMap contributors (ODbL).
 
@@ -190,5 +196,27 @@ docker volume rm routing-system_db-data
 ```
 
 If you run a container command directly from Git Bash with a Linux path in it, put `MSYS_NO_PATHCONV=1` in front, otherwise Git Bash rewrites the path.
+
+Run the dashboard. It needs the API from the steps above on port 8000 (start it with `SIMULATION_ENABLED=true` to see cars move) and Redis. The first time, install the packages into the container's own volume:
+
+```bash
+docker compose run --rm frontend npm install
+```
+
+Start the dev server in one window (it publishes port 5173):
+
+```bash
+docker compose run --rm --service-ports frontend bash
+npm run dev
+```
+
+Open http://localhost:5173. The dev server forwards `/vehicles`, `/deliveries` and `/ws/fleet` to the API on port 8000, so the page and the API share one address and no CORS is needed. Stop it with Ctrl+C.
+
+Run the frontend tests and the production build:
+
+```bash
+docker compose run --rm frontend npm test
+docker compose run --rm frontend npm run build
+```
 
 Instructions for later components will be added as they are implemented and verified.

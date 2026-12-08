@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_session
 from app.core.assignment import create_delivery
 from app.core.errors import DomainError
-from app.models import Delivery, Route, RouteLeg
+from app.models import Delivery, Route, RouteLeg, DeliveryStatus
 from app.schemas.delivery import DeliveryCreate, DeliveryOut, LegOut
 from app.schemas.geo import Point
 from app.realtime.announce import announce_delivery
@@ -63,6 +63,15 @@ def create(body: DeliveryCreate, request: Request, session: Session = Depends(ge
     announce_delivery(request.app.state.session_factory, delivery_id, request.app.state.publisher)
     return load_delivery(session, delivery_id)
 
+# declared before /{delivery_id}, or "active" would be read as an id
+@router.get("/active", response_model=list[DeliveryOut])
+def list_active(session: Session = Depends(get_session)) -> list[DeliveryOut]:
+    ids = session.scalars(
+        select(Delivery.id).where(Delivery.status != DeliveryStatus.DELIVERED.value).order_by(Delivery.id)
+    ).all()
+    loaded = (load_delivery(session, delivery_id) for delivery_id in ids)
+    # a row can vanish between the two reads (the dev reset truncates), so skip it
+    return [out for out in loaded if out is not None]
 
 @router.get("/{delivery_id}", response_model=DeliveryOut)
 def get_delivery(delivery_id: uuid.UUID, session: Session = Depends(get_session)) -> DeliveryOut:

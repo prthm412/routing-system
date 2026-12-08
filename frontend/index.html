@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Conduit | Simulated delivery fleet</title>
+    <script>
+      // sets a remembered light theme before the page paints, so it never flashes dark (same key as src/theme.ts)
+      try {
+        if (localStorage.getItem("conduit-theme") === "light") {
+          document.documentElement.classList.remove("dark");
+        }
+      } catch (error) {
+        // blocked storage: stay dark
+      }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
