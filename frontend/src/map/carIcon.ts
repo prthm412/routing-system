@@ -17,18 +17,30 @@ export const STATUS_WORDS: Record<VehicleStatus, string> = {
 
 const SIZE = 22;
 
-function makeIcon(status: VehicleStatus): L.DivIcon {
+function makeIcon(className: string, letter: string): L.DivIcon {
   return L.divIcon({
-    className: `car-marker car-marker-${status}`,
-    html: STATUS_LETTER[status],
+    className,
+    html: letter,
     iconSize: [SIZE, SIZE],
     iconAnchor: [SIZE / 2, SIZE / 2],
   });
 }
 
+function carIcons(selected: boolean): Record<VehicleStatus, L.DivIcon> {
+  const extra = selected ? " car-marker-selected" : "";
+  return {
+    idle: makeIcon(`car-marker car-marker-idle${extra}`, STATUS_LETTER.idle),
+    to_pickup: makeIcon(`car-marker car-marker-to_pickup${extra}`, STATUS_LETTER.to_pickup),
+    to_dropoff: makeIcon(`car-marker car-marker-to_dropoff${extra}`, STATUS_LETTER.to_dropoff),
+  };
+}
+
 // built once: Leaflet icons can be shared by every marker with the same look
-export const CAR_ICONS: Record<VehicleStatus, L.DivIcon> = {
-  idle: makeIcon("idle"),
-  to_pickup: makeIcon("to_pickup"),
-  to_dropoff: makeIcon("to_dropoff"),
+export const CAR_ICONS = carIcons(false);
+export const SELECTED_CAR_ICONS = carIcons(true);
+
+// the two spots of a highlighted delivery: A is where the package is picked up, B where it goes
+export const STOP_ICONS = {
+  pickup: makeIcon("stop-marker", "A"),
+  dropoff: makeIcon("stop-marker", "B"),
 };
