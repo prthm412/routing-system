@@ -8,9 +8,21 @@ export const RESULTS: Result[] = [
     value: "2,151 intersections, 4,353 road segments",
     note: "Lower Manhattan up through Midtown, from OpenStreetMap (decision record 0001).",
   },
-  { label: "Time to plan a route", value: null, note: "How long the engine takes to find the road route for one request." },
-  { label: "Time to assign a car", value: null, note: "From pressing the button to a car being chosen and the delivery saved." },
-  { label: "Live updates per second", value: null, note: "Car positions the server sends to each open page." },
+  {
+    label: "Time to plan a route",
+    value: "2 to 61 microseconds",
+    note: "The C++ engine finding one road route (A*) on a short, a medium and a cross-map trip. Release build on a laptop, each trip repeated 200 times. The older Dijkstra method took 3 to 79 microseconds on the same trips.",
+  },
+  {
+    label: "Time to assign a car",
+    value: "about 11 milliseconds",
+    note: "From sending the request to getting the answer: plan the trip, check every free car, save the delivery. Middle value of 29 requests on a laptop; the slowest took 38 milliseconds.",
+  },
+  {
+    label: "Live updates per second",
+    value: "about 5 per second",
+    note: "Car positions sent to one open page: one per moving car per second. Counted 76 messages in 15 seconds with all 5 cars driving.",
+  },
 ];
 
 export const NOT_MEASURED = "not measured yet";
