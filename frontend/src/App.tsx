@@ -1,9 +1,12 @@
 import { useCallback, useState } from "react";
+import { requestDelivery } from "./api/client";
 import { BackgroundFrame } from "./components/BackgroundFrame";
 import { CarList } from "./components/CarList";
 import { DeliveryList } from "./components/DeliveryList";
 import { Navbar } from "./components/Navbar";
+import { RequestPanel } from "./components/RequestPanel";
 import { SectionHeading } from "./components/SectionHeading";
+import { useDeliveryRequest } from "./hooks/useDeliveryRequest";
 import { useFleet } from "./hooks/useFleet";
 import { useOwnDeliveries } from "./hooks/useOwnDeliveries";
 import { FleetMap } from "./map/FleetMap";
@@ -14,7 +17,9 @@ import { toggleSelection } from "./state/selection";
 // the demo: the live map, with the deliveries and cars beside it as rows that select the same car
 export default function App() {
   const { state, connection } = useFleet();
-  const { ownIds } = useOwnDeliveries();
+  const { ownIds, remember } = useOwnDeliveries();
+  // the new delivery shows up on the map through its live "assigned" event, like any other
+  const request = useDeliveryRequest({ send: requestDelivery, onCreated: (delivery) => remember(delivery.id) });
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const select = useCallback(
     (vehicleId: string) => setSelectedVehicleId((current) => toggleSelection(current, vehicleId)),
@@ -49,6 +54,8 @@ export default function App() {
                   selectedVehicleId={selectedVehicleId}
                   ownIds={ownIds}
                   onSelect={select}
+                  spots={request.spots}
+                  onPlace={request.place}
                 />
                 <p className="map-legend">
                   <span>I idle</span> <span>P heading to pickup</span> <span>D heading to drop-off</span>
@@ -58,6 +65,14 @@ export default function App() {
                 </p>
               </div>
               <div className="demo-side">
+                <RequestPanel
+                  spots={request.spots}
+                  pending={request.pending}
+                  notice={request.notice}
+                  canSubmit={request.canSubmit}
+                  onSubmit={request.submit}
+                  onClear={request.clear}
+                />
                 <DeliveryList
                   deliveries={jobs}
                   selectedVehicleId={selectedVehicleId}

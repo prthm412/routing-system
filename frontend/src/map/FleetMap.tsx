@@ -1,10 +1,11 @@
 import { useMemo } from "react";
-import { MapContainer, Marker, Pane, Polyline, Rectangle, TileLayer } from "react-leaflet";
+import { MapContainer, Marker, Pane, Polyline, Rectangle, TileLayer, useMapEvents } from "react-leaflet";
+import type { Spots } from "../state/requestSpots";
 import { isHighlighted } from "../state/selection";
 import { shortId } from "../text";
-import type { Delivery, Vehicle } from "../types/api";
+import type { Delivery, Point, Vehicle } from "../types/api";
 import { BOX_BOUNDS, PAN_BOUNDS } from "./bounds";
-import { CAR_ICONS, SELECTED_CAR_ICONS, STATUS_WORDS, STOP_ICONS } from "./carIcon";
+import { CAR_ICONS, SELECTED_CAR_ICONS, SPOT_ICONS, STATUS_WORDS, STOP_ICONS } from "./carIcon";
 
 // OpenStreetMap's public tile server. Its rules ask for visible credit (the attribution below)
 // and for the browser to send its normal Referer, so never set a no-referrer policy on this page.
@@ -27,7 +28,17 @@ type Props = {
   selectedVehicleId: string | null;
   ownIds: ReadonlySet<string>;
   onSelect: (vehicleId: string) => void;
+  spots: Spots;
+  onPlace: (point: Point) => void;
 };
+
+// a click on the bare map chooses a spot; cars and the stop squares do not pass their clicks on
+function ClickCatcher({ onPlace }: { onPlace: (point: Point) => void }) {
+  useMapEvents({
+    click: (event) => onPlace({ lat: event.latlng.lat, lon: event.latlng.lng }),
+  });
+  return null;
+}
 
 function CarMarker({
   car,
@@ -71,7 +82,7 @@ function Routes({ deliveries, thick }: { deliveries: Delivery[]; thick: boolean 
 }
 
 // the map, framed on the service area; everything that moves comes in as props
-export function FleetMap({ vehicles, deliveries, selectedVehicleId, ownIds, onSelect }: Props) {
+export function FleetMap({ vehicles, deliveries, selectedVehicleId, ownIds, onSelect, spots, onPlace }: Props) {
   const highlighted = deliveries.filter((d) => isHighlighted(d, selectedVehicleId, ownIds));
   const others = deliveries.filter((d) => !isHighlighted(d, selectedVehicleId, ownIds));
 
@@ -88,6 +99,7 @@ export function FleetMap({ vehicles, deliveries, selectedVehicleId, ownIds, onSe
         className="map"
       >
         <TileLayer url={TILE_URL} attribution={ATTRIBUTION} maxZoom={19} />
+        <ClickCatcher onPlace={onPlace} />
         <Pane name="service-box" className="service-box-pane">
           <Rectangle bounds={BOX_BOUNDS} pathOptions={BOX_STYLE} />
         </Pane>
@@ -105,6 +117,7 @@ export function FleetMap({ vehicles, deliveries, selectedVehicleId, ownIds, onSe
             title={`Delivery ${shortId(delivery.id)}: pickup`}
             zIndexOffset={500}
             keyboard={false}
+            interactive={false}
           />
         ))}
         {highlighted.map((delivery) => (
@@ -115,8 +128,27 @@ export function FleetMap({ vehicles, deliveries, selectedVehicleId, ownIds, onSe
             title={`Delivery ${shortId(delivery.id)}: drop-off`}
             zIndexOffset={500}
             keyboard={false}
+            interactive={false}
           />
         ))}
+        {spots.pickup && (
+          <Marker
+            position={[spots.pickup.lat, spots.pickup.lon]}
+            icon={SPOT_ICONS.pickup}
+            zIndexOffset={700}
+            keyboard={false}
+            interactive={false}
+          />
+        )}
+        {spots.dropoff && (
+          <Marker
+            position={[spots.dropoff.lat, spots.dropoff.lon]}
+            icon={SPOT_ICONS.dropoff}
+            zIndexOffset={700}
+            keyboard={false}
+            interactive={false}
+          />
+        )}
         {vehicles.map((car) => (
           <CarMarker key={car.id} car={car} selected={car.id === selectedVehicleId} onSelect={onSelect} />
         ))}

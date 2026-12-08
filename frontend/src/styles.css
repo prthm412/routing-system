@@ -563,3 +563,50 @@ main {
   font-family: var(--font-label);
   font-size: 0.8125rem;
 }
+
+/* request form */
+.hint {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-label);
+  font-size: 0.8125rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.button:disabled:hover {
+  background: transparent;
+  color: var(--primary);
+}
+
+/* a result line: the bold word comes first, so the kind never depends on color alone */
+.notice {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--rule);
+  font-family: var(--font-label);
+  font-size: 0.8125rem;
+}
+
+.notice-error {
+  border-color: var(--destructive);
+}
+
+.notice-success {
+  border-color: var(--chart-2);
+}
+
+/* the spots being chosen: a solid copper outline, unlike the dotted stops of a delivery */
+.stop-marker-spot {
+  border: 2px solid var(--primary);
+  color: var(--primary);
+}

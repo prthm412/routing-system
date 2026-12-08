@@ -44,3 +44,9 @@ export const STOP_ICONS = {
   pickup: makeIcon("stop-marker", "A"),
   dropoff: makeIcon("stop-marker", "B"),
 };
+
+// the two spots the visitor is choosing: same letters as a delivery's stops, a solid copper outline
+export const SPOT_ICONS = {
+  pickup: makeIcon("stop-marker stop-marker-spot", "A"),
+  dropoff: makeIcon("stop-marker stop-marker-spot", "B"),
+};
