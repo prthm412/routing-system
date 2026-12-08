@@ -68,6 +68,10 @@ export default function App() {
                   <span>Dashed line: car to pickup. Solid line: pickup to drop-off.</span>
                   <span>Dotted box: where cars can be sent</span>
                 </p>
+                <p className="touch-hint">
+                  On a touch screen, one finger moves the map and two fingers zoom it. Touch outside the map to scroll
+                  the page.
+                </p>
               </div>
               <div className="demo-side">
                 <RequestPanel
