@@ -610,3 +610,175 @@ main {
   border: 2px solid var(--primary);
   color: var(--primary);
 }
+
+/* page sections after the demo */
+main > section + section {
+  margin-top: 3.5rem;
+}
+
+.chat {
+  margin-top: 1rem;
+}
+
+.chat-form {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+}
+
+.chat-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--rule);
+  background: transparent;
+  color: var(--foreground);
+  font-family: var(--font-label);
+  font-size: 0.8125rem;
+}
+
+.chat-form input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.how {
+  display: grid;
+  gap: 1.5rem;
+}
+
+@media (min-width: 768px) {
+  .how {
+    grid-template-columns: minmax(0, 360px) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.diagram {
+  width: 100%;
+  max-width: 360px;
+  height: auto;
+}
+
+.diagram-box rect {
+  fill: var(--card);
+  stroke: var(--rule);
+  stroke-width: 1;
+}
+
+.diagram-soon {
+  fill: none;
+  stroke: var(--muted-foreground);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.diagram-text text {
+  fill: var(--foreground);
+  font-family: var(--font-label);
+  font-size: 12px;
+}
+
+.diagram-label text {
+  fill: var(--muted-foreground);
+  font-family: var(--font-label);
+  font-size: 11px;
+}
+
+.diagram-line line {
+  stroke: var(--primary);
+  stroke-width: 1.5;
+}
+
+.diagram-arrow {
+  fill: var(--primary);
+}
+
+.how-steps {
+  margin: 0;
+  padding-left: 1.25rem;
+  line-height: 1.6;
+}
+
+.how-steps li + li {
+  margin-top: 0.75rem;
+}
+
+.soon {
+  color: var(--primary);
+  font-family: var(--font-label);
+  font-size: 0.8125rem;
+}
+
+.results {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+}
+
+@media (min-width: 768px) {
+  .results {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.result {
+  padding: 0.75rem 1rem;
+  border: 1px dotted var(--rule);
+  background: var(--card);
+}
+
+.result dt {
+  font-family: var(--font-heading);
+  font-size: 0.9375rem;
+}
+
+.result dd {
+  margin: 0.375rem 0 0;
+}
+
+.result-empty {
+  color: var(--muted-foreground);
+  font-family: var(--font-label);
+  font-size: 0.8125rem;
+}
+
+.result-note {
+  color: var(--muted-foreground);
+  font-size: 0.8125rem;
+}
+
+.links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-label);
+  font-size: 0.8125rem;
+}
+
+.links li {
+  padding: 0.5rem 0;
+  border-top: 1px dotted var(--rule);
+}
+
+.links li:first-child {
+  border-top: none;
+}
+
+.site-footer {
+  padding: 1.5rem 1rem 1rem;
+  border-top: 1px dotted var(--rule);
+  color: var(--muted-foreground);
+  font-family: var(--font-label);
+  font-size: 0.75rem;
+}
+
+.site-footer p {
+  margin: 0 0 0.25rem;
+}
+
+@media (min-width: 1024px) {
+  .site-footer {
+    padding-inline: calc(8% + 2rem);
+  }
+}

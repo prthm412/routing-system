@@ -2,10 +2,15 @@ import { useCallback, useState } from "react";
 import { requestDelivery } from "./api/client";
 import { BackgroundFrame } from "./components/BackgroundFrame";
 import { CarList } from "./components/CarList";
+import { ChatPanel } from "./components/ChatPanel";
 import { DeliveryList } from "./components/DeliveryList";
+import { HowItWorks } from "./components/HowItWorks";
+import { Links } from "./components/Links";
 import { Navbar } from "./components/Navbar";
 import { RequestPanel } from "./components/RequestPanel";
+import { Results } from "./components/Results";
 import { SectionHeading } from "./components/SectionHeading";
+import { SiteFooter } from "./components/SiteFooter";
 import { useDeliveryRequest } from "./hooks/useDeliveryRequest";
 import { useFleet } from "./hooks/useFleet";
 import { useOwnDeliveries } from "./hooks/useOwnDeliveries";
@@ -14,7 +19,7 @@ import { TAGLINE } from "./site";
 import { activeDeliveries } from "./state/fleetState";
 import { toggleSelection } from "./state/selection";
 
-// the demo: the live map, with the deliveries and cars beside it as rows that select the same car
+// the whole page: the live demo first, then the sections the navbar links to
 export default function App() {
   const { state, connection } = useFleet();
   const { ownIds, remember } = useOwnDeliveries();
@@ -82,8 +87,13 @@ export default function App() {
                 <CarList cars={cars} selectedVehicleId={selectedVehicleId} onSelect={select} />
               </div>
             </div>
+            <ChatPanel />
           </section>
+          <HowItWorks />
+          <Results />
+          <Links />
         </main>
+        <SiteFooter />
       </div>
     </>
   );
