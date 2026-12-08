@@ -1,0 +1,25 @@
+# SITE_ADDRESS is the public address (for example conduit.example.com, which makes Caddy get
+# an HTTPS certificate by itself). The default :80 is plain HTTP, for trying it locally.
+{$SITE_ADDRESS::80} {
+  encode gzip zstd
+
+  handle /vehicles* {
+    reverse_proxy api:8000
+  }
+  handle /deliveries* {
+    reverse_proxy api:8000
+  }
+  handle /health {
+    reverse_proxy api:8000
+  }
+  # WebSockets pass through reverse_proxy without extra settings
+  handle /ws/fleet {
+    reverse_proxy api:8000
+  }
+
+  handle {
+    root * /srv
+    try_files {path} /index.html
+    file_server
+  }
+}
